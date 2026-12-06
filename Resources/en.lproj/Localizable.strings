@@ -1,0 +1,9 @@
+"MODULE_NAME" = "Vibration";
+"ON" = "On";
+"OFF" = "Off";
+"UNAVAILABLE" = "Unavailable";
+"TOGGLE_HINT" = "Toggle all system vibration. Turning it off may also disable vibration for emergency alerts.";
+"ERROR_TITLE" = "Could not change vibration";
+"API_UNAVAILABLE" = "This system does not expose the required global vibration interface. No settings were changed.";
+"VERIFY_FAILED" = "The system has not confirmed the requested state. The button will show the state reported by the system. Check Settings > Accessibility > Touch > Vibration.";
+"OK" = "OK";
