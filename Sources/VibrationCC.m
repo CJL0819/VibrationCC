@@ -35,6 +35,7 @@ static UIControl *VCCFindButtonControl(UIView *view) {
 @interface VibrationCC ()
 @property (nonatomic, strong) VCCVibrationBackend *backend;
 @property (nonatomic, strong) VCCAppearanceObserverController *appearanceObserver;
+@property (nonatomic, weak) UIViewController<CCUIContentModuleContentViewController> *moduleController;
 @property (nonatomic, assign) NSUInteger writeGeneration;
 - (void)refreshModuleState;
 - (void)verifyEnabled:(BOOL)desired attempt:(NSUInteger)attempt generation:(NSUInteger)generation;
@@ -68,14 +69,29 @@ static UIControl *VCCFindButtonControl(UIView *view) {
     return [[self moduleBundle] localizedStringForKey:key value:key table:nil];
 }
 
+// The glyph art is a 34 point design; the bundled PNGs carry more pixels than
+// their file scale, so the image is declared at the design size and Control
+// Center always downsamples it instead of stretching a small bitmap.
+static const CGFloat VCCGlyphPoints = 34.0;
+
+static UIImage *VCCGlyphImage(NSBundle *bundle, NSString *name) {
+    UIImage *image = [UIImage imageNamed:name inBundle:bundle
+                 compatibleWithTraitCollection:nil];
+    if (!image || image.size.width <= 0 || image.scale <= 0) {
+        return image;
+    }
+    CGFloat pixels = image.size.width * image.scale;
+    return [UIImage imageWithCGImage:image.CGImage
+                               scale:pixels / VCCGlyphPoints
+                         orientation:UIImageOrientationUp];
+}
+
 - (UIImage *)iconGlyph {
-    return [UIImage imageNamed:@"Glyph" inBundle:[self moduleBundle]
-        compatibleWithTraitCollection:nil];
+    return VCCGlyphImage([self moduleBundle], @"Glyph");
 }
 
 - (UIImage *)selectedIconGlyph {
-    return [UIImage imageNamed:@"GlyphOn" inBundle:[self moduleBundle]
-        compatibleWithTraitCollection:nil];
+    return VCCGlyphImage([self moduleBundle], @"GlyphOn");
 }
 
 - (UIColor *)selectedColor {
@@ -152,12 +168,19 @@ static UIControl *VCCFindButtonControl(UIView *view) {
         return;
     }
     [super refreshState];
-    [self updateAccessibilityForController:[super contentViewController]];
+    [self updateAccessibilityForController:self.moduleController];
 }
 
-- (UIViewController<CCUIContentModuleContentViewController> *)contentViewController {
+// ControlCenterUIKit asks for the module's view through this method. CCUIToggleModule
+// has no plain -contentViewController, so messaging it for one raises an exception
+// and leaves the Control Center item empty.
+- (UIViewController<CCUIContentModuleContentViewController> *)contentViewControllerForContext:(CCUIContentModuleContext *)context {
+    if (self.moduleController) {
+        return self.moduleController;
+    }
     UIViewController<CCUIContentModuleContentViewController> *controller =
-        [super contentViewController];
+        [super contentViewControllerForContext:context];
+    self.moduleController = controller;
     if (!self.appearanceObserver) {
         self.appearanceObserver = [VCCAppearanceObserverController new];
         __weak VibrationCC *weakSelf = self;
@@ -186,6 +209,11 @@ static UIControl *VCCFindButtonControl(UIView *view) {
     return controller;
 }
 
+// A host that asks the older way gets the same view.
+- (UIViewController *)contentViewController {
+    return [self contentViewControllerForContext:[self contentModuleContext]];
+}
+
 - (void)updateAccessibilityForController:(UIViewController *)controller {
     // Label the real UIControl; leave the host's default accessibility intact
     // if its private hierarchy changes and no standard control can be found.
@@ -206,7 +234,7 @@ static UIControl *VCCFindButtonControl(UIView *view) {
 
 - (void)showErrorWithKey:(NSString *)key {
     NSLog(@"[VibrationCC] %@", [self text:key]);
-    UIViewController *presenter = [super contentViewController];
+    UIViewController *presenter = self.moduleController;
     if (!presenter.isViewLoaded || !presenter.view.window ||
         presenter.presentedViewController) {
         return; // Do not attempt to present on a detached CC module.
